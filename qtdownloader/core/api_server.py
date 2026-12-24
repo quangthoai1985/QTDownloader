@@ -16,6 +16,7 @@ import json
 import logging
 
 from .. import __version__
+from .probe import DownloadError
 
 log = logging.getLogger("qtdownloader.api")
 
@@ -110,6 +111,8 @@ class LocalApiServer:
                 return await self._send(w, 400, {"error": "bad url"}, cors)
             await self.engine.handle_browser_add(data)
             return await self._send(w, 200, {"ok": True}, cors)
+        if path.startswith("/api/video-") or path == "/api/add-video":
+            return await self._video(w, path, data, cors)
         if path == "/api/add-batch":
             items = [i for i in data.get("items", []) if isinstance(i, dict)
                      and str(i.get("url", "")).lower().startswith(("http://", "https://"))]
@@ -119,6 +122,27 @@ class LocalApiServer:
             data["batch"] = True
             await self.engine.handle_browser_add(data)
             return await self._send(w, 200, {"ok": True, "count": len(data["items"])}, cors)
+        return await self._send(w, 404, {"error": "not found"}, cors)
+
+    async def _video(self, w, path: str, data: dict, cors: dict) -> None:
+        """Nút "Tải video" của extension: thêm, hỏi trạng thái (có cần đăng nhập không), gửi cookie khi đã đồng ý."""
+        if path == "/api/add-video":
+            try:
+                ident = await self.engine.add_video(str(data.get("url", "")), str(data.get("quality", "best")),
+                                                    str(data.get("title", "")))
+            except (DownloadError, OSError) as e:
+                return await self._send(w, 400, {"error": str(e)}, cors)
+            return await self._send(w, 200, {"ok": True, "id": ident}, cors)
+        item = self.engine.items.get(str(data.get("id", "")))
+        if item is None or item.kind != "ytdl":
+            return await self._send(w, 404, {"error": "not found"}, cors)
+        if path == "/api/video-status":
+            return await self._send(w, 200, {"status": item.status, "error": item.error, "url": item.url,
+                                             "needLogin": bool(item.video.get("need_login"))}, cors)
+        if path == "/api/video-login":
+            cookies = data.get("cookies")
+            ok = isinstance(cookies, list) and await self.engine.video_login(item.id, cookies)
+            return await self._send(w, 200 if ok else 400, {"ok": ok}, cors)
         return await self._send(w, 404, {"error": "not found"}, cors)
 
     @staticmethod

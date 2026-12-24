@@ -6,6 +6,7 @@ export const DEFAULTS = {
   exts: "3gp 7z aac apk avi bin bz2 deb dmg exe flac flv gz iso jar m4a m4v mkv mov mp3 mp4 mpeg mpg msi msix " +
         "ogg pdf pkg ppt pptx rar rpm tar tgz wav webm wma wmv xapk xz zip zst docx xlsx",
   excludeHosts: "",
+  videoButton: true,   // nút "Tải video" trên video YouTube/Facebook
   launchApp: true,     // app chưa chạy mà bấm "Tải bằng QT Downloader" → thử mở app qua qtdownloader://
 };
 
@@ -52,7 +53,12 @@ export async function post(cfg, path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error("QT Downloader trả lỗi HTTP " + r.status);
+  if (!r.ok) {
+    const e = new Error("QT Downloader trả lỗi HTTP " + r.status);
+    e.status = r.status;
+    e.detail = (await r.json().catch(() => ({}))).error || "";
+    throw e;
+  }
   return r.json();
 }
 

@@ -21,6 +21,7 @@ Giấy phép [MIT](LICENSE) — ai cũng có thể dùng, sửa và [đóng góp
 | Quản lý | Phân loại theo đuôi tệp, hàng đợi (số tệp đồng thời), lịch hẹn giờ bắt đầu/dừng, tắt máy/ngủ khi xong, tải hàng loạt `file[001-100].zip`, nhập `.txt`/`.ef2` của IDM |
 | Tốc độ | Giới hạn chung + riêng từng tệp, đổi ngay khi đang tải |
 | Video | Tải HLS `.m3u8` (chọn chất lượng, tải song song đoạn, ghép `.ts`/`.mp4`; có ffmpeg thì remux MP4). Từ chối luồng có DRM |
+| YouTube, Facebook | Nút **Tải video** ngay trên video: chọn chất lượng rồi mới tải (qua [yt-dlp](https://github.com/yt-dlp/yt-dlp), tự tải lần đầu và tự cập nhật). Hãy tôn trọng bản quyền và điều khoản của trang |
 | An toàn | Kiểm checksum (tự tìm `.sha256`), Mark-of-the-Web, cảnh báo "server trả trang web", kiểm dung lượng ổ trước khi tải |
 | Trình duyệt | Extension Chrome/Edge/Cốc Cốc: tự chuyển tải xuống, menu chuột phải, tải tất cả/đã chọn liên kết, phát hiện video trên tab |
 | Cài đặt & cập nhật | Bộ cài theo người dùng (không cần quyền quản trị), gỡ trong Cài đặt › Ứng dụng. Mỗi lần mở app tự hỏi GitHub Releases; bản đã cài tự tải ngầm bộ cài mới (kiểm SHA-256) → **Khởi động lại để cập nhật**, không bấm thì tự cài khi thoát app |
@@ -96,6 +97,8 @@ qtdownloader/core/     engine, không phụ thuộc giao diện
   segments.py       thuật toán chia đoạn động
   http_task.py      tải 1 tệp: worker, cửa sổ yêu cầu, retry, checkpoint, checksum
   hls.py            tải luồng HLS
+  video.py          tải video YouTube/Facebook qua yt-dlp
+  tools.py          tải, tự cập nhật, quay về bản cũ của yt-dlp/Deno/ffmpeg
   engine.py         hàng đợi, lịch, giới hạn tốc độ, snapshot cho UI
   api_server.py     API 127.0.0.1 cho extension
   fileio.py         ghi song song vào tệp sparse, Mark-of-the-Web

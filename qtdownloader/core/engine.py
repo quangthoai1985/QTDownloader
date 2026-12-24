@@ -26,7 +26,9 @@ from .limiter import RateLimiter
 from .probe import DownloadError, probe
 from .settings import DB_NAME, DEFAULT_UA, LEGACY_DB, Settings, default_data_dir
 from .storage import Storage
+from .tools import ToolManager
 from . import updater as U
+from .video import QUALITIES, canonical_video_url, temp_dir as video_temp_dir
 from .updater import DEFAULT_URL as UPDATE_URL, UpdateCheckError, fetch_latest, is_installed, is_newer
 from .util import filename_from_url, host_of, now, sanitize_filename, unique_path
 
@@ -86,6 +88,9 @@ class Engine:
         self._prepare_task: asyncio.Task | None = None
         self._update_task: asyncio.Task | None = None
         self._boot_time = time.monotonic()
+        self.tools = ToolManager(self)        # yt-dlp, Deno, ffmpeg — tự tải và tự cập nhật
+        self._tools_task: asyncio.Task | None = None
+        self.video_cookies: dict[str, list[dict]] = {}   # chỉ trong bộ nhớ, có khi người dùng đồng ý dùng đăng nhập
 
     # ================================================================ vòng đời
     def start(self) -> None:
@@ -150,11 +155,12 @@ class Engine:
         self.io_pool.shutdown(wait=True)
 
     async def _shutdown(self) -> None:
-        for t in (self._prepare_task, self._update_task):   # tải ngầm dở → xoá .part (xem download_verified)
+        for t in (self._prepare_task, self._update_task, self._tools_task):   # tải ngầm dở → xoá .part
             if t is not None and not t.done():
                 t.cancel()
         active = [i for i in self._atasks]
         await asyncio.gather(*(self._stop_task(i) for i in active), return_exceptions=True)
+        await self.tools.shutdown()
         for ident in active:  # đánh dấu để lần sau tự tải tiếp (resume_on_start)
             item = self.items.get(ident)
             if item and item.status in (M.PAUSED, M.QUEUED):
@@ -262,7 +268,7 @@ class Engine:
                   mirrors: list[str] | None = None, connections: int = 0, start: bool = True,
                   queue: bool = False, checksum: str = "", description: str = "", page_url: str = "",
                   kind: str = "http", size: int = -1, hls: dict | None = None,
-                  speed_limit_kb: int = 0) -> str:
+                  speed_limit_kb: int = 0, video: dict | None = None) -> str:
         url = url.strip()
         if not url.lower().startswith(("http://", "https://")):
             raise DownloadError("Chỉ hỗ trợ địa chỉ http:// hoặc https://")
@@ -285,7 +291,7 @@ class Engine:
             mirrors=[m.strip() for m in (mirrors or []) if m.strip()], connections=connections,
             checksum=checksum.strip(), description=description, page_url=page_url, size=size,
             created=now(), status=M.QUEUED if queue else M.PAUSED, hls=dict(hls or {}),
-            speed_limit_kb=speed_limit_kb,
+            speed_limit_kb=speed_limit_kb, video=dict(video or {}),
         )
         item.queue_pos = max((i.queue_pos for i in self.items.values()), default=0) + 1
         self.items[item.id] = item
@@ -294,6 +300,37 @@ class Engine:
         if start and not queue:
             self._start_task(item.id)
         return item.id
+
+    def video_active(self) -> bool:
+        return any(self.items[i].kind == "ytdl" for i in list(self._atasks) if i in self.items)
+
+    async def add_video(self, url: str, quality: str = "best", title: str = "") -> str:
+        """Tải một video YouTube/Facebook bằng yt-dlp. Đang có mục y hệt chưa xong thì tiếp tục mục đó."""
+        page = canonical_video_url(url)
+        if not page:
+            raise DownloadError("Đây không phải địa chỉ của một video YouTube hoặc Facebook")
+        if quality not in QUALITIES:
+            raise DownloadError("Chất lượng video không hợp lệ")
+        for item in self.items.values():
+            if (item.kind == "ytdl" and item.url == page and item.video.get("quality") == quality
+                    and item.status != M.COMPLETED):
+                self._start_task(item.id)
+                self.emit("video_added", item)
+                return item.id
+        ext = ".m4a" if quality == "audio" else ".mp4"
+        ident = await self.add(page, filename=sanitize_filename(title[:150], "video") + ext, page_url=page, kind="ytdl",
+                               video={"quality": quality})
+        self.emit("video_added", self.items[ident])
+        return ident
+
+    async def video_login(self, ident: str, cookies: list[dict]) -> bool:
+        """Người dùng đồng ý dùng đăng nhập của trình duyệt cho mục này → tải lại kèm cookie (không lưu xuống đĩa)."""
+        item = self.items.get(ident)
+        if item is None or item.kind != "ytdl" or not item.video.get("need_login") or not cookies:
+            return False
+        self.video_cookies[ident] = cookies
+        self._start_task(ident)
+        return True
 
     async def resume(self, ident: str) -> None:
         item = self.items.get(ident)
@@ -324,6 +361,7 @@ class Engine:
             return
         await asyncio.get_running_loop().run_in_executor(self.io_pool, _remove_files, item, delete_file)
         self.storage.delete(ident)
+        self.video_cookies.pop(ident, None)
         self._snap_cache.pop(ident, None)
         self.emit("removed", item)
 
@@ -348,6 +386,8 @@ class Engine:
         item = self.items.get(ident)
         if not item:
             return "Không tìm thấy mục tải"
+        if item.kind == "ytdl":
+            return "Mục này tải theo trang video, không cần cập nhật địa chỉ — chỉ cần bấm Tiếp tục"
         info = await self.probe_url(new_url, referer or item.referer, cookies or item.cookies, item.user_agent)
         if item.size > 0 and info.get("size") != item.size:
             return f"Link mới có kích thước khác ({info.get('size')} ≠ {item.size}) — không phải cùng tệp"
@@ -546,7 +586,18 @@ class Engine:
                 await asyncio.sleep(delay)
                 await self.check_update(manual=False)
             self._update_task = asyncio.get_running_loop().create_task(later())
+        self._start_tools_update()
         return {"updated_from": prev if prev and is_newer(U.__version__, prev) else ""}
+
+    def _start_tools_update(self) -> None:
+        if self.settings.auto_update_tools and (self._tools_task is None or self._tools_task.done()):
+            self._tools_task = asyncio.get_running_loop().create_task(self.tools.auto_update())
+
+    def _maybe_check_tools(self) -> None:
+        """App chạy liên tục: kiểm tra yt-dlp/Deno/ffmpeg đã cài mỗi ngày một lần."""
+        if (self.ui_attached and time.monotonic() - self._boot_time >= 20
+                and time.time() - self.settings.last_tools_check >= 24 * 3600):
+            self._start_tools_update()
 
     def _maybe_check_update(self) -> None:
         """App chạy liên tục (dưới khay): kiểm tra lại 1 lần/ngày, chỉ khi có giao diện (CLI và test không gọi)."""
@@ -585,6 +636,9 @@ class Engine:
         if item.kind == "hls":
             from .hls import HlsTask
             task = HlsTask(self, item)
+        elif item.kind == "ytdl":
+            from .video import YtdlTask
+            task = YtdlTask(self, item)
         else:
             from .http_task import HttpTask
             task = HttpTask(self, item)
@@ -657,6 +711,7 @@ class Engine:
                 self._process_queue()
                 self._check_schedule()
                 self._maybe_check_update()
+                self._maybe_check_tools()
             except Exception:
                 log.exception("Lỗi trong vòng tick")
             await asyncio.sleep(TICK)
@@ -682,6 +737,7 @@ class Engine:
             "api_error": self.api_error,
             "update": self.update_info,
             "update_state": self.update_state,
+            "tools": self.tools.snapshot(),
         }
 
 
@@ -732,7 +788,7 @@ def item_snapshot(item: M.DownloadItem, task) -> dict:
         "completed": item.completed, "description": item.description, "referer": item.referer,
         "connections_max": item.connections, "speed_limit_kb": item.speed_limit_kb,
         "checksum": item.checksum, "checksum_ok": item.checksum_ok, "queue_pos": item.queue_pos,
-        "segments": segs, "conns": conns, "active": task is not None, "mirrors": list(item.mirrors),
+        "video": dict(item.video), "segments": segs, "conns": conns, "active": task is not None, "mirrors": list(item.mirrors),
         "hls": {k: v for k, v in item.hls.items() if k != "done"} | {"done_count": len(item.hls.get("done", []))},
     }
 
@@ -745,6 +801,8 @@ def _remove_files(item: M.DownloadItem, delete_final: bool) -> None:
         except OSError:
             pass
     shutil.rmtree(item.path + ".tdhls", ignore_errors=True)
+    if item.kind == "ytdl":
+        shutil.rmtree(video_temp_dir(item), ignore_errors=True)
     if delete_final and item.status == M.COMPLETED:
         try:
             os.remove(item.path)

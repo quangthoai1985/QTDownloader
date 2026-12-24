@@ -39,7 +39,7 @@ class DownloadItem:
     filename: str
     save_dir: str
     id: str = field(default_factory=new_id)
-    kind: str = "http"                 # http | hls
+    kind: str = "http"                 # http | hls | ytdl (video qua yt-dlp)
     mirrors: list[str] = field(default_factory=list)
     category: str = "general"
     status: str = PAUSED
@@ -68,6 +68,7 @@ class DownloadItem:
     last_try: float = 0.0
     completed: float = 0.0
     hls: dict = field(default_factory=dict)  # variant, tổng/đã xong segment
+    video: dict = field(default_factory=dict)  # yt-dlp: quality, named, need_login
 
     @property
     def path(self) -> str:

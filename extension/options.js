@@ -8,6 +8,7 @@ $("exts").value = cfg.exts;
 $("minSize").value = cfg.minSizeKB;
 $("exclude").value = cfg.excludeHosts;
 $("launchApp").checked = cfg.launchApp;
+$("videoButton").checked = cfg.videoButton;
 
 $("save").onclick = async () => {
   const port = parseInt($("port").value, 10);
@@ -17,6 +18,7 @@ $("save").onclick = async () => {
     minSizeKB: Math.max(0, parseInt($("minSize").value, 10) || 0),
     excludeHosts: $("exclude").value.trim(),
     launchApp: $("launchApp").checked,
+    videoButton: $("videoButton").checked,
   });
   $("msg").textContent = "Đã lưu ✓";
   setTimeout(() => ($("msg").textContent = ""), 2000);

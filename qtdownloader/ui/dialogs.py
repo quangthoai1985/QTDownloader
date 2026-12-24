@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import categories, integration
+from ..core.tools import system_ffmpeg
 from ..core.util import expand_batch_pattern, filename_from_url, fmt_size, sanitize_filename
 from . import icons
 from .bridge import Bridge, open_path, reveal_path
@@ -601,6 +602,8 @@ class SettingsDialog(QDialog):
         self.sidecar.setChecked(s.auto_checksum_sidecar)
         f.addRow("", self.sidecar)
         tabs.addTab(m, "Video && kiểm tra")
+        self.tools_page = ToolsPage(bridge)
+        tabs.addTab(self.tools_page, "Công cụ")
 
         bb = vi_buttons(QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel))
         bb.accepted.connect(self.save)
@@ -642,12 +645,83 @@ class SettingsDialog(QDialog):
             api_port=self.port.value(), browser_ask=self.ask.isChecked(),
             capture_exts=" ".join(self.exts.toPlainText().split()), ffmpeg_path=self.ffmpeg.text().strip(),
             auto_checksum_sidecar=self.sidecar.isChecked(), browser_protocol=proto, autostart=auto,
+            auto_update_tools=self.tools_page.auto.isChecked(),
         )
         self.bridge.run(self.bridge.engine.update_settings, values)
         if port_changed:
             QMessageBox.information(self, "Cần khởi động lại", "Cổng mới có hiệu lực sau khi mở lại QT Downloader. "
                                     "Nhớ đổi cổng tương ứng trong tuỳ chọn của extension.")
         self.accept()
+
+
+# ============================================================================ Công cụ tải video
+class ToolsPage(QWidget):
+    """Trang "Công cụ" trong Tuỳ chọn: phiên bản yt-dlp/Deno/ffmpeg, cập nhật ngay, quay về bản trước."""
+
+    def __init__(self, bridge: Bridge, parent=None):
+        super().__init__(parent)
+        self.bridge = bridge
+        lay = QVBoxLayout(self)
+        lay.addWidget(_muted("Dùng cho nút “Tải video” trên YouTube và Facebook. Công cụ được tải khi dùng lần đầu, "
+                             "kiểm SHA-256 và chạy thử trước khi thay; cập nhật công cụ không cần cài lại QT Downloader."))
+        self.auto = QCheckBox("Tự cập nhật công cụ (kiểm tra khi mở app và mỗi ngày)")
+        self.auto.setChecked(bridge.settings.auto_update_tools)
+        lay.addWidget(self.auto)
+        grid = QGridLayout()
+        grid.setColumnStretch(1, 1)
+        self.rows: dict[str, tuple[QLabel, QPushButton, QPushButton]] = {}
+        for r, t in enumerate(bridge.engine.tools.snapshot()):
+            name = QLabel(f"<b>{t['title']}</b><br>{t['purpose']}")
+            state = QLabel()
+            state.setWordWrap(True)
+            upd, back = QPushButton(), QPushButton("Quay về bản trước")
+            upd.clicked.connect(lambda _=False, n=t["name"]: self._run(self.bridge.engine.tools.update, n))
+            back.clicked.connect(lambda _=False, n=t["name"]: self._run(self.bridge.engine.tools.rollback, n))
+            for c, w in enumerate((name, state, upd, back)):
+                grid.addWidget(w, r, c)
+            self.rows[t["name"]] = (state, upd, back)
+        lay.addLayout(grid)
+        self.note = _muted()
+        lay.addWidget(self.note)
+        lay.addStretch(1)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.refresh)
+        self._timer.start(400)
+        self.refresh()
+
+    def _run(self, fn, name: str) -> None:
+        self.note.setText("")
+
+        def done(res, err):
+            try:
+                self.note.setText(str(err) if err is not None else
+                                  "Đang dùng bản mới nhất." if res == "latest" else "Xong.")
+            except RuntimeError:      # hộp thoại đã đóng
+                pass
+        self.bridge.run(fn, name, on_done=done)
+
+    def refresh(self) -> None:
+        own_ffmpeg = system_ffmpeg(self.bridge.settings.ffmpeg_path)
+        for t in self.bridge.engine.tools.snapshot():
+            state, upd, back = self.rows[t["name"]]
+            stage, ver = t["stage"], t["version"]
+            if stage == "downloading":
+                pct = f" {t['done'] * 100 // t['total']}%" if t.get("total") else ""
+                text = f"Đang tải…{pct}"
+            elif stage:
+                text = "Đang cài…" if stage == "installing" else "Đang kiểm tra…"
+            elif t["name"] == "ffmpeg" and own_ffmpeg:
+                text = "Dùng bản có sẵn trên máy"
+            else:
+                text = f"Phiên bản {ver}" if ver else "Chưa cài — tự tải khi dùng lần đầu"
+            if t["error"] and not stage:
+                text += f"\nLỗi lần trước: {t['error']}"
+            state.setText(text)
+            state.setToolTip(own_ffmpeg if t["name"] == "ffmpeg" else "")
+            upd.setText("Cập nhật ngay" if ver else "Cài ngay")
+            upd.setEnabled(not stage and not (t["name"] == "ffmpeg" and bool(own_ffmpeg)))
+            back.setEnabled(not stage and bool(t["previous"]))
+            back.setToolTip(f"Bản trước: {t['previous']}" if t["previous"] else "Chưa có bản trước")
 
 
 # ============================================================================ Lịch hẹn

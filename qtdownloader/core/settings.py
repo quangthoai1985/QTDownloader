@@ -124,6 +124,8 @@ class Settings:
     last_run_version: str = ""         # phiên bản lần chạy trước → báo "Đã cập nhật lên …"
     update_skip_version: str = ""      # phiên bản người dùng chọn "Bỏ qua"
     last_update_check: float = 0.0
+    auto_update_tools: bool = True     # yt-dlp/Deno/ffmpeg đã cài: tự kiểm tra bản mới khi mở app + mỗi ngày
+    last_tools_check: float = 0.0
     schedule: Schedule = field(default_factory=Schedule)
 
     @classmethod

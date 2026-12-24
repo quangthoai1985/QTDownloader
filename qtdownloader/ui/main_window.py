@@ -589,6 +589,8 @@ class MainWindow(QMainWindow):
             self.show_add_dialog(payload.get("url", ""), payload)
         elif kind == "browser_batch":
             self.show_batch(payload)
+        elif kind == "video_added":     # nút "Tải video" trên YouTube/Facebook
+            self._on_added(payload["id"], True)
         elif kind == "completed":
             self._on_completed(payload)
         elif kind == "error":

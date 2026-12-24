@@ -28,6 +28,15 @@ Phiên bản ghi theo bản phát hành gần nhất; chạy từ mã nguồn th
   theo MIT.
 - Mã nguồn tương ứng của Qt/PySide6 lấy tại các địa chỉ trong bảng, đúng phiên bản ghi ở trên.
 
+## Công cụ tải về khi dùng, không kèm trong gói
+
+Khi người dùng tải video YouTube/Facebook lần đầu, QT Downloader tải các chương trình sau thẳng từ trang phát hành của
+chúng và chạy như tiến trình riêng. Dự án không phân phối lại các chương trình này.
+
+- **yt-dlp** (mã nguồn Unlicense; bản đóng gói cho Windows theo GPL-3.0-or-later) — https://github.com/yt-dlp/yt-dlp
+- **Deno** (MIT) — https://github.com/denoland/deno
+- **ffmpeg** (GPL) — https://github.com/yt-dlp/FFmpeg-Builds
+
 ## Thành phần khác trong gói
 
 - **PyInstaller bootloader** (GPL-2.0-or-later kèm ngoại lệ cho phép phân phối chương trình đóng gói theo giấy phép

@@ -247,7 +247,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(MEDIA_KEY(tabId)));
 
 // ------------------------------------------------------------------ tin nhắn từ popup
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     const cfg = await getCfg();
     if (msg.type === "sendMedia") {
@@ -269,10 +269,44 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       const why = await ensureApp(cfg, msg.tabId, true);
       if (why) warn("Chưa mở được QT Downloader", why);
       reply({ ok: !why, error: why });
+    } else if (String(msg.type).startsWith("video")) {
+      reply(await videoMessage(cfg, msg, sender));
     }
   })().catch((e) => reply({ ok: false, error: String(e) }));
   return true;
 });
+
+// ------------------------------------------------------------------ nút "Tải video" (video.js)
+// Cookie chỉ được đọc và gửi ở "videoLogin" — sau khi người dùng bấm đồng ý ngay trên trang.
+async function videoMessage(cfg, msg, sender) {
+  const tab = sender.tab;
+  if (!tab) return { ok: false, error: "Yêu cầu không hợp lệ" };
+  try {
+    if (msg.type === "videoAdd") {
+      const why = await ensureApp(cfg, tab.id);
+      if (why) return { ok: false, error: why };
+      const r = await post(cfg, "/api/add-video", { url: msg.url, quality: msg.quality, title: msg.title || "" });
+      flashBadge("✓");
+      return { ok: true, id: r.id };
+    }
+    if (msg.type === "videoStatus") {
+      return { ok: true, ...(await post(cfg, "/api/video-status", { id: msg.id })) };
+    }
+    if (msg.type === "videoLogin") {
+      const { url } = await post(cfg, "/api/video-status", { id: msg.id });
+      const cookies = await chrome.cookies.getAll({ url });
+      if (!cookies.length) return { ok: false, error: "Trình duyệt chưa đăng nhập trang này" };
+      await post(cfg, "/api/video-login", { id: msg.id, cookies });
+      return { ok: true };
+    }
+  } catch (e) {
+    if (e.status === 404 && msg.type === "videoAdd") {
+      return { ok: false, error: "Bản QT Downloader đang chạy chưa hỗ trợ tải video — hãy cập nhật app" };
+    }
+    return { ok: false, error: e.detail || e.message };
+  }
+  return { ok: false, error: "Yêu cầu không hợp lệ" };
+}
 
 // ------------------------------------------------------------------ báo cho người dùng
 const TITLE = "QT Downloader";

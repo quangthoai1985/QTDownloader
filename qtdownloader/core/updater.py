@@ -146,13 +146,14 @@ async def _sha_table(client: httpx.AsyncClient, url: str) -> dict[str, str]:
 
 
 async def download_verified(client: httpx.AsyncClient, url: str, dest: Path, sha256: str, size: int = 0,
-                            progress: Callable[[int, int], None] | None = None) -> Path:
+                            progress: Callable[[int, int], None] | None = None,
+                            what: str = "bộ cài") -> Path:
     """Tải ngầm bộ cài bản mới về `dest` (qua `.part`), bắt buộc khớp SHA-256 — sai thì xoá, không để lại gì.
 
     Tệp này sẽ được CHẠY nên không chấp nhận khi bản phát hành thiếu mã SHA-256.
     """
     if not re.fullmatch(r"[0-9a-fA-F]{64}", sha256 or ""):
-        raise UpdateCheckError("Bản phát hành thiếu mã SHA-256 cho bộ cài — không tự cài được")
+        raise UpdateCheckError(f"Bản phát hành thiếu mã SHA-256 cho {what} — không tự cài được")
     loop = asyncio.get_running_loop()
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -178,7 +179,7 @@ async def download_verified(client: httpx.AsyncClient, url: str, dest: Path, sha
         raise
     if h.hexdigest() != sha256.lower():
         part.unlink(missing_ok=True)
-        raise UpdateCheckError("Bộ cài tải về sai mã SHA-256 — đã xoá, không cài")
+        raise UpdateCheckError(f"{what[0].upper()}{what[1:]} tải về sai mã SHA-256 — đã xoá, không cài")
     os.replace(part, dest)
     return dest
 

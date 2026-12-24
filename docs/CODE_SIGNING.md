@@ -74,7 +74,9 @@ SignPath accounts of all team members.
 Ứng dụng chỉ kết nối mạng khi:
 - tải các tệp **bạn** yêu cầu (gửi tới máy chủ của link đó cookie/Referer do bạn hoặc extension trình duyệt cung cấp);
 - kiểm tra bản mới: `api.github.com` (bản phát hành của repo này) và tải bộ cài/gói từ GitHub — tắt được trong
-  **Tuỳ chọn → Chung**.
+  **Tuỳ chọn → Chung**;
+- tải video YouTube/Facebook: lần đầu tải công cụ yt-dlp, Deno, ffmpeg từ GitHub, sau đó kiểm tra bản mới của chúng —
+  tắt được trong **Tuỳ chọn → Công cụ**. Cookie đăng nhập chỉ được dùng khi bạn đồng ý cho từng video.
 
 API cục bộ cho extension chỉ nghe ở `127.0.0.1`. Danh sách tải, thiết lập và nhật ký chỉ lưu trên máy bạn
 (`%LOCALAPPDATA%\QTDownloader`); trình gỡ cài đặt hỏi có xoá chúng không. Không có thông tin nào được gửi cho SignPath
@@ -83,4 +85,5 @@ khi bạn dùng ứng dụng — SignPath chỉ nhận tệp build để ký tro
 **English.** This program will not transfer any information to other networked systems unless specifically requested
 by the user or the person installing or operating it. It connects only to (1) the servers of the downloads you start,
 and (2) `api.github.com` / GitHub release downloads to check for and download updates — which can be turned off in
-*Options → General*. The local API for the browser extension listens on `127.0.0.1` only. No telemetry is collected.
+*Options → General*, and (3) GitHub, to download yt-dlp, Deno and ffmpeg the first time you download a YouTube/Facebook
+video and to keep them updated — which can be turned off in *Options → Tools*. The local API for the browser extension listens on `127.0.0.1` only. No telemetry is collected.

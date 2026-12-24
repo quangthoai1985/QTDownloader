@@ -67,7 +67,7 @@ Ký hiệu công sức: 🟢 nhỏ (≤ 3 ngày) · 🟡 vừa (1–2 tuần) ·
 | Đề xuất | Lợi ích | Công sức | Gợi ý cách làm |
 |---|---|---|---|
 | **DASH (.mpd) + ghép tiếng/hình** | Nhiều trang dùng DASH tách riêng video và audio | 🟡 | Parser MPD (SegmentTemplate/SegmentBase), tải 2 luồng song song, `ffmpeg -c copy` ghép |
-| **Tích hợp yt-dlp (tuỳ chọn)** | Hỗ trợ hàng nghìn trang video | 🟢 | Gọi `yt-dlp -J` lấy định dạng → engine tải đa kết nối. Nhắc người dùng tôn trọng điều khoản của trang |
+| ~~Tích hợp yt-dlp~~ (đã có cho YouTube/Facebook, 2026-12-24) | Hỗ trợ hàng nghìn trang video | 🟢 | Gọi `yt-dlp -J` lấy định dạng → engine tải đa kết nối. Nhắc người dùng tôn trọng điều khoản của trang |
 | **Tải phụ đề, tách MP3** | Tiện cho học tập | 🟢 | Đọc `#EXT-X-MEDIA:TYPE=SUBTITLES`; `ffmpeg -vn` |
 
 ### B5. Trải nghiệm

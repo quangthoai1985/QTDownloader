@@ -9,6 +9,11 @@
                   "notifications"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{
+    "matches": ["*://*.youtube.com/*", "*://*.facebook.com/*"],
+    "js": ["video_url.js", "video.js"],
+    "run_at": "document_idle"
+  }],
   "action": {
     "default_title": "QT Downloader",
     "default_popup": "popup.html",
