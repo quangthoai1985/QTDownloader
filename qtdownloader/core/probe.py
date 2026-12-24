@@ -9,8 +9,10 @@ from urllib.parse import unquote
 
 import httpx
 
-from .util import filename_from_url, sanitize_filename
+from .. import __version__
+from .util import filename_from_url, host_of, sanitize_filename
 
+PLAIN_UA = f"QTDownloader/{__version__}"
 _CR = re.compile(r"bytes\s+(\d+)-(\d+)/(\d+|\*)", re.I)
 _CR_STAR = re.compile(r"bytes\s+\*/(\d+)", re.I)
 
@@ -136,6 +138,34 @@ def guess_filename(url: str, content_disposition: str, content_type: str) -> str
         if ext:
             name += ext
     return name
+
+
+async def probe_with_fallback(client: httpx.AsyncClient, url: str, plain_hosts: set[str],
+                              allowed: bool = True) -> ProbeResult:
+    """Như `probe`, nhưng máy chủ từ chối client tự xưng là trình duyệt thì thử lại một lần bằng tên thật.
+
+    Vài máy chủ (vd Hetzner) cắt kết nối khi User-Agent ghi Chrome mà bắt tay TLS không giống Chrome. Thành công thì
+    `client` giữ tên thật cho các yêu cầu sau và host được nhớ trong `plain_hosts`.
+    """
+    host, browser = host_of(url), client.headers.get("User-Agent", "")
+    if not allowed or browser == PLAIN_UA:
+        return await probe(client, url)
+    if host in plain_hosts:
+        client.headers["User-Agent"] = PLAIN_UA
+        return await probe(client, url)
+    try:
+        return await probe(client, url)
+    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError, DownloadError) as e:
+        if isinstance(e, DownloadError) and e.status not in (403, 406):
+            raise
+        client.headers["User-Agent"] = PLAIN_UA
+        try:
+            res = await probe(client, url)
+        except (httpx.HTTPError, DownloadError):
+            client.headers["User-Agent"] = browser
+            raise e from None
+        plain_hosts.add(host)
+        return res
 
 
 async def probe(client: httpx.AsyncClient, url: str, headers: dict | None = None) -> ProbeResult:

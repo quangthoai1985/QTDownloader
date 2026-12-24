@@ -33,8 +33,10 @@ from .probe import (
     http_error,
     parse_content_range,
     probe,
+    probe_with_fallback,
 )
 from .segments import Segment, SegmentMap
+from .tuner import START, ConnTuner
 from .util import fmt_size, host_of, now, unique_path
 
 log = logging.getLogger("qtdownloader.http")
@@ -49,12 +51,17 @@ TAIL_MIN_SPLIT = 128 * 1024
 CHECKPOINT_EVERY = 3.0
 SPAWN_INTERVAL = 0.12
 CAP_RECOVER_AFTER = 30.0
+STALL_BODY = 4.0          # đang nhận mà im lặng chừng này → thay kết nối (gấp đôi sau mỗi lần, tối đa = timeout)
+STALL_HEAD = 8.0          # chưa có phản hồi: gồm cả bắt tay TCP/TLS nên chờ lâu hơn
+SLOW_RATIO = 0.3          # cuối tệp: kết nối chậm hơn 30% mức thường thấy thì thay
+MAX_SWAPS = 2
 
 NET_ERRORS = (httpx.TransportError, httpx.StreamError, OSError)
 
 
 class WorkerInfo:
-    __slots__ = ("wid", "task", "seg", "url", "speed", "bytes_tick", "state", "failures", "total")
+    __slots__ = ("wid", "task", "seg", "url", "speed", "bytes_tick", "state", "failures", "total", "started",
+                 "wait_since", "receiving")
 
     def __init__(self, wid: int, url: str):
         self.wid = wid
@@ -66,6 +73,9 @@ class WorkerInfo:
         self.state = "Đang kết nối…"
         self.failures = 0
         self.total = 0
+        self.started = time.monotonic()
+        self.wait_since = 0.0      # lúc bắt đầu chờ mạng; 0 = đang làm việc khác (ghi đĩa, giới hạn tốc độ…)
+        self.receiving = False
 
 
 def _short(e: BaseException) -> str:
@@ -90,6 +100,8 @@ class HttpTask:
         self.validator = ""
         self.max_conn = 1
         self.conn_cap = 1
+        self.tuner: ConnTuner | None = None
+        self._ref_speed = 0.0        # tốc độ thường thấy của một kết nối
         self.min_split = 1024 * 1024
         self.speed = 0.0
         self.received_total = 0
@@ -175,7 +187,8 @@ class HttpTask:
         attempt = 0
         while True:
             try:
-                return await probe(self.client, url)
+                return await probe_with_fallback(self.client, url, self.engine.plain_hosts,
+                                                 self.engine.may_change_agent(self.item.headers))
             except (TransientError, *NET_ERRORS) as e:
                 attempt += 1
                 if attempt > self.settings.max_retries or self._stop:
@@ -251,6 +264,8 @@ class HttpTask:
         self.conn_cap = max(1, min(self.max_conn, remembered or self.max_conn))
         self.min_split = max(256 * 1024, self.settings.min_split_kb * 1024)
         last_ckpt = time.monotonic()
+        if self.settings.adaptive_connections:
+            self.tuner = ConnTuner(self.max_conn, self.engine.host_conns.get(host_of(self.urls[0]), START), last_ckpt)
         self._spawn()
         while not (self._fatal or self._stop or self._switch_single):
             if self.segmap.complete():
@@ -259,21 +274,75 @@ class HttpTask:
             if not self.workers:
                 if not self._spawn():
                     break
-            elif (len(self.workers) < self.conn_cap and t - self._last_spawn >= SPAWN_INTERVAL
+            elif (len(self.workers) < self._limit() and t - self._last_spawn >= SPAWN_INTERVAL
                   and t >= self._backoff_until and self.engine.connection_budget() > 0):
                 self._spawn()
             self._tick(t)
+            self._tune(t)
+            self._replace_bad_workers(t)
             if t - last_ckpt >= CHECKPOINT_EVERY:
                 await self._checkpoint()
                 last_ckpt = time.monotonic()
             self._wake.clear()
             try:
-                await asyncio.wait_for(self._wake.wait(), 0.1 if len(self.workers) < self.conn_cap else 0.25)
+                await asyncio.wait_for(self._wake.wait(), 0.1 if len(self.workers) < self._limit() else 0.25)
             except TimeoutError:
                 pass
         await self._stop_workers()
         if not self._fatal and not self._switch_single and not self.segmap.complete() and not self._stop:
             self._fatal = DownloadError("Tất cả kết nối đều thất bại")
+
+    # ================= tự dò số kết nối, thay kết nối hỏng =================
+    def _limit(self) -> int:
+        """Số kết nối muốn có lúc này: trần do máy chủ (AIMD) và mức bộ dò đang chọn."""
+        return min(self.conn_cap, self.tuner.target) if self.tuner else self.conn_cap
+
+    @property
+    def _throttling(self) -> bool:
+        return self.limiter.rate > 0 or self.engine.limiter.rate > 0
+
+    def _tune(self, t: float) -> None:
+        if self.tuner is None or self._throttling:    # đang giới hạn tốc độ: thêm kết nối không đo được gì
+            return
+        before = self.tuner.target
+        # máy chủ xa: bắt tay TCP/TLS mất cả giây → chỉ đo khi mọi kết nối đã thật sự nhận dữ liệu
+        ready = len(self.workers) if all(w.total for w in self.workers.values()) else -1
+        now_ = self.tuner.update(t, self.received_total, ready, self.conn_cap)
+        if now_ != before:
+            log.debug("%s: %d → %d kết nối", self.item.filename, before, now_)
+        # chạm trần do người dùng đặt thì chưa biết máy chủ hợp với bao nhiêu → không nhớ cho tệp sau
+        if self.tuner.settled and (now_ < self.max_conn or now_ > START):
+            self.engine.host_conns[host_of(self.urls[0])] = now_
+
+    def _replace_bad_workers(self, t: float) -> None:
+        """Kết nối treo, hoặc quá chậm khi không còn gì để chia: bỏ, để kết nối mới tải nốt đoạn đó.
+
+        Chỉ huỷ lúc worker đang chờ mạng (`wait_since`), không bao giờ cắt ngang lúc ghi đĩa.
+        """
+        speeds = sorted(w.speed for w in self.workers.values() if w.speed > 0 and t - w.started > 2)
+        if len(speeds) >= 3:
+            self._ref_speed = speeds[len(speeds) // 2]
+        idle_slot = len(self.workers) < self._limit() and not self._throttling
+        for w in list(self.workers.values()):
+            seg = w.seg
+            if not w.wait_since or seg is None or w.task is None or w.task.done():
+                continue
+            quiet = t - w.wait_since
+            wait = (STALL_BODY if w.receiving else STALL_HEAD) * 2 ** seg.stalls
+            if quiet > min(wait, self.settings.timeout):
+                seg.stalls += 1
+                reason = f"không có dữ liệu trong {quiet:.0f} giây"
+            elif (idle_slot and self._ref_speed > 0 and w.speed > 0 and seg.swaps < MAX_SWAPS and t - w.started > 3
+                  and w.speed < self._ref_speed * SLOW_RATIO
+                  and seg.remaining / w.speed > max(3.0, 2 * (1 + seg.remaining / self._ref_speed))):
+                seg.swaps += 1
+                reason = "quá chậm so với các kết nối khác"
+            else:
+                continue
+            log.info("%s: thay kết nối %d — %s", self.item.filename, w.wid, reason)
+            w.wait_since = 0.0
+            w.state = "Đang thay kết nối…"
+            w.task.cancel()
 
     def _split_threshold(self) -> int:
         """Ngưỡng chia đoạn động: đoạn nhỏ cỡ ~1,5 giây tải của 1 kết nối thì không chia nữa.
@@ -313,6 +382,7 @@ class HttpTask:
         if seg is not None:
             seg.worker = None
             seg.req_end = 0
+            seg.pos = min(seg.pos, seg.written)     # phần chưa kịp ghi (bị huỷ giữa chừng) phải tải lại
 
     def _window(self, w: WorkerInfo) -> int:
         win = w.speed * WINDOW_SECONDS if w.speed > 0 else INITIAL_WINDOW
@@ -341,6 +411,8 @@ class HttpTask:
                     got = await self._fetch(w, seg)
                     if got:
                         w.failures = 0
+                    if len(self.workers) > self._limit():     # bộ dò/máy chủ muốn ít kết nối hơn
+                        return
                 except ThrottledError as e:
                     if len(self.workers) > 1:
                         self._reduce_cap(f"Máy chủ giới hạn (HTTP {e.status})")
@@ -398,6 +470,16 @@ class HttpTask:
         if self.validator:
             headers["If-Range"] = self.validator
         w.state = "Đang gửi yêu cầu…"
+        w.receiving = False
+        w.wait_since = time.monotonic()
+        try:
+            got = await self._receive(w, seg, start, headers)
+            seg.stalls = 0
+            return got
+        finally:
+            w.wait_since = 0.0
+
+    async def _receive(self, w: WorkerInfo, seg: Segment, start: int, headers: dict) -> int:
         got = 0
         async with self.client.stream("GET", w.url, headers=headers) as r:
             st = r.status_code
@@ -418,9 +500,12 @@ class HttpTask:
                 raise http_error(st, r.headers.get("retry-after"))
             seg.req_end = min(resp_end, seg.end)
             w.state = "Đang nhận dữ liệu…"
+            w.receiving = True
+            w.wait_since = time.monotonic()
             buf = bytearray()
             try:
                 async for chunk in r.aiter_raw(self._read_size()):
+                    w.wait_since = 0.0
                     n = len(chunk)
                     if self.limiter.rate > 0:
                         await self.limiter.consume(n)
@@ -444,7 +529,9 @@ class HttpTask:
                         await self._flush(seg, buf)
                     if seg.pos >= seg.end and seg.end < resp_end:
                         break  # đoạn đã bị chia cho kết nối khác: bỏ phần còn lại của phản hồi
+                    w.wait_since = time.monotonic()
             finally:
+                w.wait_since = 0.0
                 if buf:
                     await self._flush(seg, buf)
             if not self.halted and seg.pos < min(seg.end, resp_end):

@@ -15,7 +15,7 @@ Giấy phép [MIT](LICENSE) — ai cũng có thể dùng, sửa và [đóng góp
 
 | Nhóm | Có gì |
 |---|---|
-| Tăng tốc | 1–32 kết nối/tệp, **chia đoạn động** (kết nối xong lấy nửa sau đoạn lớn nhất, tái dùng keep-alive), cửa sổ yêu cầu thích nghi, tự giảm kết nối khi server giới hạn (429/503) |
+| Tăng tốc | 1–32 kết nối/tệp, **chia đoạn động** (kết nối xong lấy nửa sau đoạn lớn nhất, tái dùng keep-alive), cửa sổ yêu cầu thích nghi, tự giảm kết nối khi server giới hạn (429/503), **tự dò số kết nối có lợi**, tự thay kết nối bị treo |
 | Nhiều nguồn | Tải **đồng thời** từ nhiều mirror của cùng một tệp |
 | Tải tiếp | Tạm dừng / mất mạng / tắt máy → tải tiếp đúng byte (SQLite + fsync), kiểm ETag/If-Range, "Cập nhật địa chỉ tải" cho link hết hạn |
 | Quản lý | Phân loại theo đuôi tệp, hàng đợi (số tệp đồng thời), lịch hẹn giờ bắt đầu/dừng, tắt máy/ngủ khi xong, tải hàng loạt `file[001-100].zip`, nhập `.txt`/`.ef2` của IDM |

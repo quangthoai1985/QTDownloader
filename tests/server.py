@@ -7,6 +7,8 @@
     &norange=1        bỏ qua Range (trả 200)          &nolen=1   không gửi Content-Length
     &fail=0.2         xác suất đứt kết nối giữa chừng  &maxconn=N quá N kết nối đồng thời → 503
     &weak=1           ETag yếu                          &cap=BYTES mỗi phản hồi tối đa BYTES
+    &hang=1           MỘT kết nối treo im lặng sau 100 KB   &lag=1  MỘT kết nối chậm hơn 20 lần (cần rate)
+    &nochrome=1       cắt kết nối không trả lời nếu client tự xưng là Chrome
     &ver=N            đổi nội dung/ETag (mô phỏng tệp bị cập nhật trên máy chủ)
 /redirect/<tên>?…   302 → /file/<tên>?…
 /cd?…               Content-Disposition tên tiếng Việt
@@ -28,6 +30,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 _cache: dict[tuple[int, int], bytes] = {}
 _lock = threading.Lock()
 _active: dict[str, int] = {}
+_victim: dict[str, tuple] = {}      # tên tệp → địa chỉ client của kết nối bị treo/chậm
 STATS = {"requests": 0, "ranged": 0, "503": 0, "max_parallel": 0, "connections": set()}
 
 GH_ASSET_SIZE = 1_234_567
@@ -160,6 +163,10 @@ class Handler(BaseHTTPRequestHandler):
         if q.get("weak"):
             etag = "W/" + etag
         maxconn = int(q.get("maxconn", 0))
+        if q.get("nochrome") and "Chrome" in self.headers.get("User-Agent", ""):
+            STATS["refused"] = STATS.get("refused", 0) + 1
+            self.close_connection = True
+            return
         start, end = 0, size  # [start, end)
         status = 200
         rng = self.headers.get("Range")
@@ -222,11 +229,20 @@ class Handler(BaseHTTPRequestHandler):
             if fail and random.random() < fail and end - start > 65536:
                 cut = start + random.randint(1, end - start - 1)
             pos = start
+            victim = False
+            if (q.get("hang") or q.get("lag")) and start > 0:
+                with _lock:
+                    victim = _victim.setdefault(name, self.client_address) == self.client_address
+                if victim and q.get("lag"):
+                    rate /= 20
             t0 = time.monotonic()
             while pos < cut:
                 n = min(32768, cut - pos)
                 self.wfile.write(data[pos:pos + n])
                 pos += n
+                if victim and q.get("hang") and pos - start >= 100_000:
+                    time.sleep(60)
+                    raise ConnectionError
                 if rate:
                     ahead = (pos - start) / rate - (time.monotonic() - t0)
                     if ahead > 0:

@@ -26,6 +26,8 @@ class Segment:
     written: int      # byte đã ghi xuống tệp (<= pos)
     worker: int | None = None
     req_end: int = 0  # cuối cửa sổ yêu cầu đang bay (0 = không có)
+    stalls: int = 0   # số lần liên tiếp phải thay kết nối vì treo → chờ lâu dần
+    swaps: int = 0    # số lần đã thay kết nối vì quá chậm ở cuối tệp
 
     @property
     def remaining(self) -> int:

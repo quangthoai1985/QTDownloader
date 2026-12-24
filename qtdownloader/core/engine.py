@@ -23,7 +23,7 @@ import httpx
 from . import categories
 from . import models as M
 from .limiter import RateLimiter
-from .probe import DownloadError, probe
+from .probe import DownloadError, probe_with_fallback
 from .settings import DB_NAME, DEFAULT_UA, LEGACY_DB, Settings, default_data_dir
 from .storage import Storage
 from .tools import ToolManager
@@ -60,6 +60,8 @@ class Engine:
         self.tasks: dict[str, object] = {}
         self._atasks: dict[str, asyncio.Task] = {}
         self.host_caps: dict[str, int] = {}
+        self.host_conns: dict[str, int] = {}     # số kết nối bộ dò đã chọn cho host → lần sau bắt đầu từ đó
+        self.plain_hosts: set[str] = set()       # host từ chối User-Agent trình duyệt, nhận tên thật
         self.limiter = RateLimiter(self.settings.global_speed_limit_kb * 1024)
         self.io_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tdl-io")
         self.listeners: list[Callable[[str, object], None]] = []
@@ -210,6 +212,11 @@ class Engine:
             return True
         return False
 
+    def may_change_agent(self, headers: dict | None) -> bool:
+        """Người dùng tự đặt User-Agent (Tuỳ chọn hoặc header riêng) thì tôn trọng, không tự đổi."""
+        return (self.settings.user_agent in ("", DEFAULT_UA)
+                and not any(k.lower() == "user-agent" for k in headers or {}))
+
     def connection_budget(self) -> int:
         used = sum(len(getattr(t, "workers", {})) for t in self.tasks.values())
         return MAX_TOTAL_CONNECTIONS - used
@@ -254,7 +261,7 @@ class Engine:
             if url.split("?", 1)[0].lower().endswith(".m3u8"):
                 from .hls import probe_hls
                 return await probe_hls(c, url)
-            res = await probe(c, url)
+            res = await probe_with_fallback(c, url, self.plain_hosts, self.may_change_agent(headers))
             d = res.to_dict()
             if d["content_type"] in ("application/vnd.apple.mpegurl", "application/x-mpegurl",
                                      "audio/mpegurl", "audio/x-mpegurl"):

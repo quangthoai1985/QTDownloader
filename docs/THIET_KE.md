@@ -48,6 +48,19 @@ t2: [== 1 ==>....][=== 3 ===>....][=== 2 ===>.....][=== 4 ===>.....]
 Gặp `429`/`503`/từ chối kết nối/`403` ở kết nối phụ → giảm trần số kết nối của tệp và nhớ theo host; sau 30 giây yên
 ổn thì thử tăng lại. Tránh bị máy chủ chặn IP vì mở quá nhiều kết nối.
 
+**Tự dò số kết nối** (`core/tuner.py`): bắt đầu 4 kết nối, đo tốc độ thực, thử gấp đôi; nhanh hơn ≥ 15% thì giữ và thử
+tiếp, không thì quay về. Ổn định rồi thì đo lại sau 8–60 giây (thử giảm nửa: vẫn còn ≥ 95% tốc độ thì dùng ít hơn).
+Chỉ đo khi mọi kết nối đã nhận dữ liệu; đang giới hạn tốc độ thì không dò. Mức chọn được nhớ theo host tới khi tắt app.
+Đo trên máy chủ giả lập: đường truyền đầy thì cùng tốc độ với trung bình 3,9 kết nối thay vì 11,5. Máy chủ giới hạn theo
+kết nối thì tệp đầu chậm hơn 0,6–1,8 giây vì phải dò, tệp sau không mất gì.
+
+**Thay kết nối hỏng**: im lặng 4 giây khi đang nhận (8 giây khi chờ phản hồi, gấp đôi sau mỗi lần, tối đa = timeout) hoặc
+quá chậm lúc không còn gì để chia → huỷ, kết nối mới tải nốt đoạn đó. Chỉ huỷ khi worker đang chờ mạng, không cắt ngang
+lúc ghi đĩa. Giả lập 1/8 kết nối treo: 36–37 giây → khoảng 12,5 giây.
+
+**Tên client**: máy chủ cắt kết nối hoặc trả 403/406 với User-Agent trình duyệt thì thử lại một lần bằng
+`QTDownloader/<phiên bản>`. Người dùng tự đặt User-Agent thì giữ nguyên.
+
 ## 4. Tải tiếp an toàn
 
 - Checkpoint mỗi 3 giây theo thứ tự **chụp vị trí → fsync → lưu SQLite**: không bao giờ ghi nhận byte chưa nằm trên

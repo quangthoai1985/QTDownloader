@@ -145,7 +145,7 @@ class AddUrlDialog(QDialog):
         self.conns = QSpinBox()
         self.conns.setRange(1, 32)
         self.conns.setValue(s.max_connections)
-        self.conns.setToolTip("IDM mặc định 8; tối đa 32. Server giới hạn thì QT Downloader tự giảm.")
+        self.conns.setToolTip("Số kết nối tối đa cho tệp này (1–32). QT Downloader tự dò và chỉ dùng số có lợi.")
         row.addWidget(self.conns)
         form.addRow("Phân loại:", row)
         self.dir = QLineEdit()
@@ -518,6 +518,10 @@ class SettingsDialog(QDialog):
         self.max_conn.setRange(1, 32)
         self.max_conn.setValue(s.max_connections)
         f.addRow("Số kết nối tối đa / tệp:", self.max_conn)
+        self.adaptive = QCheckBox("Tự dò số kết nối: chỉ mở thêm khi tốc độ thật sự tăng")
+        self.adaptive.setToolTip("Bắt đầu với 4 kết nối. Tắt thì luôn mở đủ số tối đa ở trên.")
+        self.adaptive.setChecked(s.adaptive_connections)
+        f.addRow("", self.adaptive)
         self.max_conc = QSpinBox()
         self.max_conc.setRange(1, 20)
         self.max_conc.setValue(s.max_concurrent)
@@ -638,7 +642,8 @@ class SettingsDialog(QDialog):
             minimize_to_tray=self.tray.isChecked(), resume_on_start=self.resume_start.isChecked(),
             check_updates=self.check_updates.isChecked(),
             auto_download_updates=self.auto_download_updates.isChecked(),
-            max_connections=self.max_conn.value(), max_concurrent=self.max_conc.value(),
+            max_connections=self.max_conn.value(), adaptive_connections=self.adaptive.isChecked(),
+            max_concurrent=self.max_conc.value(),
             global_speed_limit_kb=self.glimit.value(), min_split_kb=self.min_split.value(),
             max_retries=self.retries.value(), timeout=self.timeout.value(), http2=self.http2.isChecked(),
             proxy=self.proxy.text().strip(), user_agent=self.ua.text().strip(), verify_tls=self.verify.isChecked(),

@@ -98,6 +98,7 @@ class Settings:
     download_dir: str = field(default_factory=default_download_dir)
     use_category_dirs: bool = True
     max_connections: int = 8           # số kết nối tối đa / tệp (IDM: 1–32)
+    adaptive_connections: bool = True  # tự dò số kết nối có lợi (≤ max_connections); tắt = luôn mở tối đa
     max_concurrent: int = 3            # số tệp tải đồng thời trong hàng đợi
     global_speed_limit_kb: int = 0     # 0 = không giới hạn
     min_split_kb: int = 1024           # đoạn nhỏ hơn 2× giá trị này thì không chia nữa
