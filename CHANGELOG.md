@@ -6,6 +6,7 @@ Mỗi lần làm việc, Agent thêm mục mới **ở trên cùng** (ngày, vi�
 ## [Chưa phát hành]
 
 ### Việc còn dở / ưu tiên kế tiếp
+- Người dùng nộp đơn tại signpath.org/apply, cấu hình SignPath + biến/secret của repo (`.signpath/README.md`).
 - Kiểm thử với nhiều máy chủ thật hơn (mới có GitHub, Hetzner, YouTube, Facebook). Chưa đo được lợi ích đa kết nối với máy
   chủ xa vì Hetzner/OVH giới hạn số yêu cầu.
 - Trần tốc độ khoảng 90 MB/s (một nhân CPU, httpx + asyncio); thử nghiệm nhiều luồng + `ssl` đạt 625–772 MB/s. Chỉ có
@@ -53,7 +54,6 @@ Tải video YouTube/Facebook ngay trên trang, công cụ tự cập nhật, b�
   thử không xuất bản (`publish`), liệt kê tệp chương trình chưa ký trong gói. `docs/CODE_SIGNING.md` (chính sách ký
   số, vai trò, quyền riêng tư — song ngữ), mục README, `.github/CODEOWNERS`. README/ghi chú phát hành nói đúng về
   Smart App Control thay cho "More info → Run anyway".
-- Việc còn dở: người dùng nộp đơn tại signpath.org/apply, cấu hình SignPath + biến/secret của repo (`.signpath/README.md`).
 
 ## [1.1.0] — 2026-10-25
 
