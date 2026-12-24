@@ -1,6 +1,6 @@
 """QT Downloader — trình quản lý tải xuống đa kết nối (lấy cảm hứng từ cơ chế của IDM)."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 APP_NAME = "QT Downloader"              # tên hiển thị
 APP_ID = "QTDownloader"                 # tên kỹ thuật: tệp .exe, thư mục dữ liệu, khoá registry
 GITHUB_REPO = "quangthoai1985/QTDownloader"   # nơi app tìm bản phát hành mới (GitHub Releases)

@@ -1,5 +1,5 @@
 ﻿; Bộ cài QT Downloader (Inno Setup 6) — cài theo người dùng, KHÔNG cần quyền quản trị (UAC).
-; Biên dịch: python tools/package_release.py   (hoặc: iscc /DAppVersion=1.1.0 installer.iss sau khi chạy build.bat)
+; Biên dịch: python tools/package_release.py   (hoặc: iscc /DAppVersion=1.2.0 installer.iss sau khi chạy build.bat)
 ; Kết quả : release\QTDownloader-<phiên bản>-setup.exe
 ; Cài im lặng: QTDownloader-<ver>-setup.exe /SILENT  hoặc  /VERYSILENT /SUPPRESSMSGBOXES   (thêm /LAUNCHAPP để mở app khi xong)
 ;
@@ -8,7 +8,7 @@
 ; không ghi, nhưng trình gỡ cài đặt xoá chúng (kể cả khoá của tên cũ TDownload) để không để lại lệnh trỏ vào tệp đã xoá.
 
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "dist\QTDownloader"

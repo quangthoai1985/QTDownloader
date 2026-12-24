@@ -3,8 +3,8 @@
 > Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 > [SignPath Foundation](https://signpath.org/).
 >
-> Trạng thái / Status: đang chờ SignPath Foundation duyệt — các bản ≤ 1.1.0 chưa được ký
-> (application pending; releases up to 1.1.0 are unsigned).
+> Trạng thái / Status: đang chờ SignPath Foundation duyệt — các bản ≤ 1.2.0 chưa được ký
+> (application pending; releases up to 1.2.0 are unsigned).
 
 *(English version below.)*
 
@@ -47,7 +47,7 @@ Get-AuthenticodeSignature .\QTDownloader-<phiên bản>-setup.exe | Format-List 
 Get-FileHash .\QTDownloader-<phiên bản>-setup.exe -Algorithm SHA256   # so với SHA256SUMS.txt của bản phát hành
 ```
 
-Bản phát hành trước khi có chữ ký (≤ 1.1.0) không được ký; Windows 11 bật Smart App Control sẽ chặn chúng.
+Bản phát hành trước khi có chữ ký (≤ 1.2.0) không được ký; Windows 11 bật Smart App Control sẽ chặn chúng.
 
 ## English
 

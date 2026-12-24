@@ -10,12 +10,13 @@
 duyệt qua extension. Viết bằng **Python 3.14 + PySide6 + httpx**. **Mã nguồn mở, giấy phép MIT**; nhận đóng góp từ
 mọi người ([CONTRIBUTING.md](CONTRIBUTING.md)). Thiết kế engine: [docs/THIET_KE.md](docs/THIET_KE.md).
 
-Trạng thái: **v1.1.0 đã phát hành** (2026-10-25, build bằng GitHub Actions) — đổi tên **TDownload → QT Downloader**
+Trạng thái: **v1.2.0 đã phát hành** (2026-12-24, build bằng GitHub Actions): tải video YouTube/Facebook bằng yt-dlp
+tự cập nhật, bộ tăng tốc tự dò số kết nối. Bản 1.1.0 (2026-10-25) — đổi tên **TDownload → QT Downloader**
 (repo `quangthoai1985/QTDownloader`, trước là `TDownload`), **bộ cài Inno Setup** (gỡ được trong Cài đặt › Ứng dụng),
-**tự cập nhật như QT PDF Pro**. Bản 1.1.0 **chưa ký số** → Windows 11 bật Smart App Control chặn hẳn bộ cài; đang
+**tự cập nhật như QT PDF Pro**. Các bản tới 1.2.0 **chưa ký số** → Windows 11 bật Smart App Control chặn hẳn bộ cài; đang
 chuẩn bị ký số miễn phí qua **SignPath Foundation** (`.signpath/README.md`, `docs/CODE_SIGNING.md`) — chờ người dùng
 nộp đơn và cấu hình. Repo GitHub đã được tạo lại ngày 2026-10-19 với lịch sử sạch (đừng tham chiếu mã commit cũ).
-68 test qua (5 bỏ qua ngoài Windows), extension đã thử trên Edge 155 thật
+111 test qua (một số bỏ qua ngoài Windows), extension đã thử trên Edge 155 thật
 (cả giao thức đăng ký thật), bản PyInstaller `QTDownloader.exe` (~86 MB) đã thử tải end-to-end. **Chưa thử với máy chủ thật trên Internet**
 (Google Drive, Fshare, Mediafire, CDN lớn) — đây là việc ưu tiên số 1.
 
@@ -36,7 +37,7 @@ nộp đơn và cấu hình. Repo GitHub đã được tạo lại ngày 2026-10
 python -m pip install -r requirements.txt
 python -m qtdownloader                 # GUI (hoặc run.bat); --minimized để khởi động xuống khay
 python -m qtdownloader.cli URL -c 16   # headless
-python -m pytest -q tests           # ~70 giây, 68 test (có chạy node tests/ext_harness.mjs nếu có Node)
+python -m pytest -q tests           # ~80 giây, 111 test (có chạy node tests/*_harness.mjs nếu có Node)
 python tests/server.py --port 8765  # máy chủ thử nghiệm để bấm thử trên GUI
 build.bat [thư_mục]                 # → <thư_mục mặc định dist>\QTDownloader\QTDownloader.exe
 python tools/package_release.py [--dist thư_mục] [--no-installer]   # → release\*-setup.exe, *.zip, SHA256SUMS.txt
@@ -83,8 +84,11 @@ UI (PySide6, luồng chính) ──engine.call()──► core/engine.py (luồn
 |---|---|---|
 | `core/segments.py` | Chia đoạn động thuần (không I/O) | `Segment.pos` = đã nhận (kể cả trong bộ đệm), `written` = đã ghi; lưu theo `written`. `split_largest` cắt nửa sau đoạn lớn nhất, **ưu tiên cắt sau `req_end`** (cửa sổ đang bay) |
 | `core/http_task.py` | Tải 1 tệp | Probe `GET Range: bytes=0-0` → so ETag/kích thước với trạng thái cũ → tệp sparse → controller mở dần worker (0,12 s/kết nối) → worker GET theo cửa sổ `speed×4s` (512 KB–64 MB) → hết đoạn thì "cướp" nửa đoạn lớn nhất. Checkpoint 3 s: **chụp vị trí → fsync → lưu**. AIMD: 429/503/ConnectError/403 ở kết nối phụ → giảm `conn_cap`, nhớ theo host, 30 s sau thử tăng lại |
+| `core/tuner.py` | Bộ dò số kết nối thuần (không I/O) | Leo đồi: đo → gấp đôi → giữ/quay về → đo lại định kỳ. `HttpTask._limit()` = min(trần AIMD, bộ dò). `opened=-1` khi còn kết nối chưa nhận byte nào |
 | `core/engine.py` | Điều phối | Mọi API là coroutine, gọi qua `engine.call(fn, …)` (trả `concurrent.futures.Future`). `snapshot` là dict thay mới mỗi 0,4 s (cache theo `_dirty`). `ui_attached=True` → link từ trình duyệt thành sự kiện `browser_add` để UI hiện hộp thoại |
 | `core/hls.py` | HLS | Master → chọn biến thể; segment tải song song vào `<tệp>.tdhls/`; ghép; có ffmpeg thì remux `.ts→.mp4`. fMP4 (`#EXT-X-MAP`) → `.mp4` |
+| `core/video.py` | Video YouTube/Facebook (`kind="ytdl"`) | Chạy yt-dlp là tiến trình con, đọc các dòng `QTD-*` do `--print`/`--progress-template` in ra. Dừng = tắt cả cây (`core/proc.py`, Job Object); tải tiếp = chạy lại, nối từ `.part` trong `<thư mục>/.<id>.tdytdl/`. Cần đăng nhập → `item.video["need_login"]`; cookie chỉ ở `engine.video_cookies` (bộ nhớ) và tệp tạm xoá ngay. `canonical_video_url` là cửa kiểm URL duy nhất phía app |
+| `core/tools.py` | yt-dlp, Deno, ffmpeg | `tools/<tên>/<phiên bản>/` + `tools.json` (version, previous, blocked). SHA-256 từ `digest` của GitHub API, chạy thử `--version` rồi mới chuyển. `auto_update` chỉ đụng công cụ đã cài; gọi từ `startup_update` và mỗi ngày |
 | `core/fileio.py` | Ghi tệp | `FSCTL_SET_SPARSE` + `truncate(size)`; ghi bằng lock+seek+write; `mark_of_the_web()` ghi ADS `Zone.Identifier` |
 | `core/updater.py` | Báo & tải bản mới | `GET api.github.com/repos/<GITHUB_REPO>/releases/latest`; so `tag_name` với `__version__`; tìm `SETUP_RE` (`QTDownloader-*-setup.exe`), `ASSET_RE` (zip) rồi `LEGACY_ASSET_RE` (`TDownload-*.zip`); `is_installed()` = cạnh exe có `unins000.exe`; `download_verified` (bắt buộc SHA-256, `.part`, sai thì xoá); `cleanup_updates_dir`. Engine: `startup_update` (gọi từ `ui/app.py` mỗi lần mở — test/CLI không gọi nên không ra mạng), `check_update(manual)` (bản cài + `auto_download_updates` → `start_prepare_update` tải ngầm, `update_state` trong snapshot, sự kiện `update_ready`/`update_failed`), `skip_update`, `download_update` (bản zip: thêm vào danh sách tải); `_maybe_check_update` 1 lần/ngày khi chạy liên tục. Repo riêng tư → 404 → báo lỗi êm |
 | `installer.iss` + `installer/Vietnamese.isl` | Bộ cài Inno Setup 6 | UTF-8 **có BOM** + CRLF; `AppId` = `INNO_APP_ID`, `AppMutex` = `APP_MUTEX_NAME` (`qtdownloader/__init__.py`, app tạo mutex trong `ui/app.py`), `PrivilegesRequired=lowest`, `{localappdata}\Programs\QT Downloader`, `[Code]` gỡ giao thức/mục Run (tên mới + cũ) và hỏi xoá dữ liệu, cờ `/LAUNCHAPP` mở lại app sau khi cài im lặng. `tests/test_installer.py` đối chiếu với mã |
@@ -94,6 +98,7 @@ UI (PySide6, luồng chính) ──engine.call()──► core/engine.py (luồn
 | `ui/main_window.py` | Cửa sổ chính | Toolbar, cây phân loại, bảng (`table_model.py`), khay, clipboard, kéo-thả, nhập `.ef2` |
 | `ui/progress_dialog.py` | Cửa sổ tiến trình | `SegmentBar` tô màu theo worker sở hữu đoạn; xử lý "tải xong" nằm ở `MainWindow._on_completed` |
 | `ui/dialogs.py` | Hộp thoại | `vi_buttons()`/`ask()` thay chữ nút chuẩn của Qt bằng tiếng Việt |
+| `extension/video_url.js`, `video.js` | Nút "Tải video" | Content script trên youtube.com/facebook.com, Shadow DOM đóng, chỉ nhận `isTrusted`. Không gửi gì trước khi chọn chất lượng. Tin nhắn `videoAdd`/`videoStatus`/`videoLogin` → `/api/add-video`, `/api/video-status`, `/api/video-login` |
 | `extension/` | MV3 (Chrome/Edge/Cốc Cốc) | `downloads.onDeterminingFilename` (trình duyệt tạm giữ lượt tải, chưa hiện UI) → ping app → nhận: cancel+erase, **không** gọi `suggest()`, POST; không nhận: `suggest()`. Không có API này thì dùng `onCreated`. Cookie lấy **theo từng link** (`chrome.cookies.getAll({url})`). `webRequest.onHeadersReceived` dò HLS/video → `storage.session` theo tab. App tắt: bắt tự động thì để trình duyệt tải; menu/popup gọi `ensureApp` → mở **tab tạm** `launch.html` tự điều hướng tới `qtdownloader://` (không đụng tab người dùng; origin của extension → hộp thoại có ô "Luôn cho phép"), chờ ping 10 s (15 s nếu app từng báo `protocol:true`; `protocol:false` thì bỏ qua) → không được thì `downloads.download` + `warn()` (huy hiệu, tiêu đề, `notifications`) |
 
 Trạng thái mục tải: `queued → connecting → downloading → (merging|verifying) → completed | error | paused`.
@@ -157,6 +162,12 @@ Tệp đang tải tên `<tên>.tdpart` cạnh tệp đích; xong thì `os.replac
 | Không đẩy được tag từ phiên Agent đám mây | Proxy git chặn push tag | Chạy tay workflow **Phát hành** (workflow_dispatch, nhập tag) — `gh release create` tự tạo tag ở `GITHUB_SHA` |
 | Bộ cài không chạy được khi app còn giữ mutex/tệp | `AppMutex` + `CloseApplications`: bộ cài im lặng gặp app đang mở sẽ hỏi/huỷ | Không chạy bộ cài từ trong app đang sống: lưu lệnh vào `MainWindow.run_after_exit`, `ui/app.py` chạy sau khi engine tắt, QLocalServer đóng và `CloseHandle` mutex |
 | App chạy dưới khay mà trình duyệt vẫn hiện hộp thoại/khung tải xuống cạnh hộp thoại QT Downloader | `downloads.onCreated` chạy song song với UI tải của trình duyệt; ping + cancel tới muộn | Bắt ở `downloads.onDeterminingFilename` (listener `return true`, trình duyệt giữ lượt tải chờ `suggest()`); nhận thì cancel+erase và **không** gọi `suggest`. Mọi nhánh không nhận **phải** gọi `suggest()`, kể cả khi lỗi, nếu không lượt tải treo |
+| yt-dlp in `QTD-INFO NA`, mất tiêu đề và dung lượng | Mẫu `%(.{a,b.:.{c}})j` lồng `.{…}` không hợp lệ, yt-dlp không báo lỗi | Liệt kê phẳng `requested_formats.:.filesize`; đổi mẫu thì phải thử với yt-dlp thật vì test dùng `tests/fake_ytdlp.py` |
+| Nút "Tải video" lệch lên thanh tìm kiếm YouTube | YouTube đẩy thẻ `<video>` ra ngoài khung khi chưa phát | Neo theo `#movie_player` (`rectOf`) |
+| Thử extension mà gửi nhầm sang app thật (cổng 41888) | Đặt cổng qua CDP có thể không ăn | Chép `extension/` ra thư mục tạm, đổi `port` trong `common.js`, nạp bản chép |
+| Bộ dò tưởng thêm kết nối là vô ích với máy chủ xa | Bắt tay TCP/TLS mất ~1 giây, đo trước khi kết nối mới có dữ liệu | Chỉ đo khi mọi worker có `total > 0` |
+| Tải 1 tệp với 1 kết nối làm tệp sau cũng chỉ mở 1 | Nhớ theo host cả khi chạm trần do người dùng đặt | Chỉ nhớ khi mức chọn thấp hơn trần hoặc > 4 |
+| Hetzner "Server disconnected" | Máy chủ cắt client có User-Agent Chrome | `probe_with_fallback` thử lại bằng `PLAIN_UA` |
 
 Giới hạn **cố hữu** (chấp nhận, không phải bug):
 - Không bắt được link từ ứng dụng ngoài trình duyệt (cần driver mạng ký số — không làm).
@@ -173,7 +184,8 @@ Giới hạn **cố hữu** (chấp nhận, không phải bug):
      bấm được menu ngữ cảnh).
 3. Quét Windows Defender sau khi tải; tự giải nén; phát hiện trùng lặp; bản portable.
 4. Tự làm mới link hết hạn qua extension; chế độ nhường mạng (đo RTT); hồ sơ tốc độ theo giờ.
-5. DASH (`.mpd`) + ghép audio/video bằng ffmpeg; tích hợp yt-dlp (tuỳ chọn).
+5. DASH (`.mpd`) + ghép audio/video bằng ffmpeg. ~~yt-dlp~~ (đợt 1, 2026-12-24): còn thử bảng tin Facebook khi đã
+   đăng nhập và máy bật Smart App Control. Đợt 2 (người dùng chưa yêu cầu): aria2 cho torrent/magnet.
 6. ~~Bộ cài Inno Setup + tự cài bản mới~~ (1.1.0). **Ký Authenticode qua SignPath Foundation**: mã & workflow đã sẵn
    sàng, chờ duyệt đơn + cấu hình (`.signpath/README.md`); sau đó cân nhắc ký cả `unins000.exe` (Inno `SignTool`).
    Extension cho Firefox.

@@ -5,7 +5,46 @@ Mỗi lần làm việc, Agent thêm mục mới **ở trên cùng** (ngày, vi�
 
 ## [Chưa phát hành]
 
+### Việc còn dở / ưu tiên kế tiếp
+- Kiểm thử với nhiều máy chủ thật hơn (mới có GitHub, Hetzner, YouTube, Facebook). Chưa đo được lợi ích đa kết nối với máy
+  chủ xa vì Hetzner/OVH giới hạn số yêu cầu.
+- Trần tốc độ khoảng 90 MB/s (một nhân CPU, httpx + asyncio); thử nghiệm nhiều luồng + `ssl` đạt 625–772 MB/s. Chỉ có
+  ích với mạng trên ~700 Mbps.
+- Token ghép đôi cho API `127.0.0.1:41888`.
+- Bấm thử menu chuột phải thật trên Chrome/Edge/Cốc Cốc khi app tắt (chưa tự động hoá được: CDP không bấm được menu
+  ngữ cảnh, công cụ điều khiển màn hình chỉ được xem trình duyệt).
+- CI GitHub Actions chạy test cho mọi PR; xin chứng thư ký mã cho dự án nguồn mở (SignPath Foundation / Certum).
+- Bật "Private vulnerability reporting" trên GitHub (SECURITY.md hướng người báo lỗ hổng tới đó).
+
+## [1.2.0] — 2026-12-24
+
+Tải video YouTube/Facebook ngay trên trang, công cụ tự cập nhật, bộ tăng tốc thông minh hơn.
+
+> Dùng extension thì cần **tải lại extension** (trang quản lý tiện ích → nút tải lại) để có nút "Tải video".
+
 ### Thêm
+- **Nút "Tải video" trên YouTube và Facebook**: rê chuột vào video, chọn Tốt nhất / 1080p / 720p / Chỉ âm thanh rồi mới tải.
+  Có tiến độ, tạm dừng, tải tiếp kể cả sau khi mở lại app. Trang đòi đăng nhập thì nút hỏi trước; chỉ khi đồng ý
+  extension mới gửi cookie, và app không lưu cookie vào danh sách tải. Không tải nội dung có DRM. Hãy tôn trọng bản
+  quyền và điều khoản của trang.
+- **Công cụ tự cập nhật** ([yt-dlp](https://github.com/yt-dlp/yt-dlp), Deno, ffmpeg): tải khi dùng lần đầu, kiểm SHA-256
+  và chạy thử rồi mới dùng, tự kiểm tra bản mới mỗi ngày, quay về được bản trước. Xem ở **Tuỳ chọn → Công cụ**.
+
+### Thay đổi
+- **Thay kết nối bị treo hoặc quá chậm**: trước đây một kết nối im lặng làm cả tệp chờ hết 30 giây.
+- **Tự dò số kết nối** (tắt được ở **Tuỳ chọn → Kết nối**): số đã đặt là mức tối đa; app bắt đầu với 4 và chỉ mở thêm khi
+  tốc độ thật sự tăng. Tệp lớn đầu tiên từ máy chủ giới hạn theo kết nối có thể chậm hơn 1–2 giây vì phải dò.
+- **Thử lại bằng tên thật** `QTDownloader` khi máy chủ từ chối app vì tự xưng là trình duyệt (vd Hetzner).
+
+### Sửa
+- Đoạn bị huỷ khi chưa ghi xong xuống đĩa thì tải lại phần chưa ghi.
+
+### Giới hạn đã biết
+- Chưa thử: bảng tin Facebook khi đã đăng nhập, tải bằng tài khoản thật, nút trên Chrome/Cốc Cốc. Chưa hỗ trợ video đang
+  phát trực tiếp và danh sách phát.
+- yt-dlp và ffmpeg chưa ký số nên máy bật Smart App Control có thể chặn.
+
+### Hạ tầng
 - **Chuẩn bị ký số miễn phí qua SignPath Foundation** (Windows 11 bật Smart App Control chặn hẳn bộ cài chưa ký,
   không có nút "Run anyway"): `.signpath/` (2 artifact configuration: `app` ký `QTDownloader.exe` trước khi đóng gói,
   `installer` ký bộ cài; hướng dẫn cấu hình), workflow phát hành có bước ký tự bật khi repo có biến
@@ -15,14 +54,6 @@ Mỗi lần làm việc, Agent thêm mục mới **ở trên cùng** (ngày, vi�
   số, vai trò, quyền riêng tư — song ngữ), mục README, `.github/CODEOWNERS`. README/ghi chú phát hành nói đúng về
   Smart App Control thay cho "More info → Run anyway".
 - Việc còn dở: người dùng nộp đơn tại signpath.org/apply, cấu hình SignPath + biến/secret của repo (`.signpath/README.md`).
-
-### Việc còn dở / ưu tiên kế tiếp
-- Kiểm thử với máy chủ thật trên Internet (chưa làm lần nào).
-- Token ghép đôi cho API `127.0.0.1:41888`.
-- Bấm thử menu chuột phải thật trên Chrome/Edge/Cốc Cốc khi app tắt (chưa tự động hoá được: CDP không bấm được menu
-  ngữ cảnh, công cụ điều khiển màn hình chỉ được xem trình duyệt).
-- CI GitHub Actions chạy test cho mọi PR; xin chứng thư ký mã cho dự án nguồn mở (SignPath Foundation / Certum).
-- Bật "Private vulnerability reporting" trên GitHub (SECURITY.md hướng người báo lỗ hổng tới đó).
 
 ## [1.1.0] — 2026-10-25
 

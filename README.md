@@ -60,7 +60,7 @@ Bản giải nén (portable): `QTDownloader-<phiên bản>-win64.zip`, giải n�
 bản này chỉ được báo có bản mới.
 
 **Chữ ký số.** Dự án đang đăng ký ký số miễn phí qua SignPath Foundation ([chính sách ký số](docs/CODE_SIGNING.md)).
-Bản chưa ký (≤ 1.1.0): máy Windows 11 bật **Smart App Control** sẽ chặn hẳn bộ cài, không có nút chạy tiếp — tạm tắt
+Bản chưa ký (≤ 1.2.0): máy Windows 11 bật **Smart App Control** sẽ chặn hẳn bộ cài, không có nút chạy tiếp — tạm tắt
 Smart App Control (Bảo mật Windows → Kiểm soát ứng dụng & trình duyệt) hoặc chờ bản có chữ ký; máy chỉ có SmartScreen
 thì bấm *More info → Run anyway*.
 
@@ -144,7 +144,7 @@ theo LGPL-3.0, Python, httpx…) — xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NO
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/). Chi tiết: [chính sách ký số](docs/CODE_SIGNING.md).
-*(Đang chờ SignPath Foundation duyệt — các bản ≤ 1.1.0 chưa được ký.)*
+*(Đang chờ SignPath Foundation duyệt — các bản ≤ 1.2.0 chưa được ký.)*
 
 QT Downloader không thu thập dữ liệu: chỉ kết nối tới máy chủ của các tệp bạn tải và GitHub (kiểm tra bản mới, tắt
 được) — xem [chính sách quyền riêng tư](docs/CODE_SIGNING.md#quyền-riêng-tư--privacy-policy).
