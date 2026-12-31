@@ -11,7 +11,7 @@ import zipfile
 
 import pytest
 
-from qtdownloader.core.tools import ToolError, ToolSpec
+from qtdownloader.core.tools import ToolError, ToolSpec, system_ffmpeg
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="công cụ chỉ có cho Windows")
 
@@ -109,3 +109,27 @@ def test_offline_error_is_readable(engine):
     engine.tools.api = "http://127.0.0.1:9/{repo}"
     with pytest.raises(ToolError, match="Không kết nối được GitHub"):
         engine.call_sync(engine.tools.update, "deno")
+
+
+def test_system_ffmpeg_ignores_cmd_wrappers_and_incomplete_dirs(tmp_path, monkeypatch):
+    shim = tmp_path / "shim"
+    incomplete = tmp_path / "incomplete"
+    real = tmp_path / "real"
+    for d in (shim, incomplete, real):
+        d.mkdir()
+    (shim / "ffmpeg.cmd").write_text("@echo off\r\n", encoding="utf-8")
+    (shim / "ffprobe.cmd").write_text("@echo off\r\n", encoding="utf-8")
+    (incomplete / "ffmpeg.exe").write_bytes(b"")
+    (real / "ffmpeg.exe").write_bytes(b"")
+    (real / "ffprobe.exe").write_bytes(b"")
+
+    # Chỉ có .cmd hoặc thiếu ffprobe.exe → bỏ qua để app tự tải ffmpeg.exe riêng
+    monkeypatch.setenv("PATH", f"{shim};{incomplete}")
+    assert system_ffmpeg() == ""
+    assert system_ffmpeg(str(shim / "ffmpeg.cmd")) == ""
+
+    # Wrapper .cmd đứng trước trong PATH không được che mất ffmpeg.exe thật phía sau
+    monkeypatch.setenv("PATH", f"{shim};{incomplete};{real}")
+    assert system_ffmpeg() == str(real / "ffmpeg.exe")
+    assert system_ffmpeg(str(shim / "ffmpeg.cmd")) == str(real / "ffmpeg.exe")
+    assert system_ffmpeg(f'"{real / "ffmpeg.exe"}"') == str(real / "ffmpeg.exe")

@@ -52,6 +52,12 @@ def test_error_messages():
         "Video được bảo vệ bằng DRM — QT Downloader không tải nội dung này", False)
     assert "không còn" in V.classify_error(["ERROR: [youtube] a: This video is unavailable", "x"])[0]
     assert "Công cụ" in V.classify_error([])[0]
+    assert "trực tiếp" in V.missing_output_error([], False)
+    assert "ffmpeg" in V.missing_output_error(
+        ["WARNING: You have requested merging of multiple formats but ffmpeg is not installed. The formats won't be merged"],
+        True,
+    )
+    assert "trực tiếp" not in V.missing_output_error([], True)
 
 
 @pytest.fixture
@@ -115,6 +121,10 @@ def test_live_and_bad_input(vid):
     vid.set_mode("live")
     ident = vid.call_sync(vid.add_video, YT, "best", "")
     assert "trực tiếp" in wait_done(vid, ident, 20)["error"]
+    vid.set_mode("no_ffmpeg")
+    ident2 = vid.call_sync(vid.add_video, YT, "1080", "")
+    err = wait_done(vid, ident2, 20)["error"]
+    assert "ffmpeg" in err and "trực tiếp" not in err
     for bad in (("https://example.com/a.mp4", "best"), (YT, "8k")):
         with pytest.raises(DownloadError):
             vid.call_sync(vid.add_video, *bad)

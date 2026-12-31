@@ -17,6 +17,19 @@ Mỗi lần làm việc, Agent thêm mục mới **ở trên cùng** (ngày, vi�
 - CI GitHub Actions chạy test cho mọi PR; xin chứng thư ký mã cho dự án nguồn mở (SignPath Foundation / Certum).
 - Bật "Private vulnerability reporting" trên GitHub (SECURITY.md hướng người báo lỗ hổng tới đó).
 
+## [1.2.1] — 2026-12-31
+
+Sửa lỗi không tải được video YouTube/Facebook trên máy có tệp wrapper `ffmpeg.cmd`/`.bat` trong `PATH`.
+
+### Sửa
+- **Tải video trên máy có wrapper `ffmpeg.cmd`/`.bat` trong PATH**: `system_ffmpeg()` trước đây dùng `shutil.which("ffmpeg")`
+  nên nhận nhầm `ffmpeg.cmd` (như shim trong `~/.local/bin`) làm bản `ffmpeg` hợp lệ và không tải `ffmpeg.exe` riêng,
+  trong khi `yt-dlp --ffmpeg-location` trên Windows chỉ nhận `ffmpeg.exe`/`ffprobe.exe` → tải xong 2 luồng nhưng không
+  ghép được. Giờ trên Windows chỉ nhận `ffmpeg.exe` + `ffprobe.exe` thật và duyệt hết `PATH`; nếu không có thì tự tải
+  bản `ffmpeg.exe` riêng.
+- **Thông báo lỗi tải video chính xác hơn**: phân biệt trường hợp `yt-dlp` thiếu `ffmpeg` / không tạo được tệp kết quả
+  với trường hợp bỏ qua livestream thay vì luôn báo nhầm *"Video đang hoặc sắp phát trực tiếp — chưa hỗ trợ"*.
+
 ## [1.2.0] — 2026-12-24
 
 Tải video YouTube/Facebook ngay trên trang, công cụ tự cập nhật, bộ tăng tốc thông minh hơn.

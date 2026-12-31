@@ -19,6 +19,9 @@ if mode == "login":
     sys.exit(1)
 if mode == "live":
     sys.exit(0)
+if mode == "no_ffmpeg":
+    print("WARNING: You have requested merging of multiple formats but ffmpeg is not installed. The formats won't be merged",
+          file=sys.stderr, flush=True)
 
 
 def say(tag, obj, tail=""):
@@ -37,6 +40,8 @@ with open(part, "ab") as f:
         say("QTD-P", {"status": "downloading", "downloaded_bytes": done, "total_bytes": 8000, "speed": 5000.0}, " 137")
         time.sleep(0.3 if mode == "slow" else 0.01)
 say("QTD-P", {"status": "finished", "downloaded_bytes": 2000, "total_bytes": 2000}, " 140")
+if mode == "no_ffmpeg":
+    sys.exit(0)
 print('QTD-PP {"status": "started", "postprocessor": "Merger"}', file=sys.stderr, flush=True)
 os.replace(part, out)
 with open(os.path.join(os.environ["FAKE_LOG"], "runs.log"), "a", encoding="utf-8") as f:

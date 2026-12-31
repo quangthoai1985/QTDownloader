@@ -148,6 +148,15 @@ def classify_error(lines: list[str]) -> tuple[str, bool]:
     return f"yt-dlp: {text[:300]} — nếu lặp lại, hãy cập nhật công cụ trong Tuỳ chọn → Công cụ", False
 
 
+def missing_output_error(lines: list[str], started: bool) -> str:
+    """yt-dlp thoát 0 nhưng không có tệp kết quả → phân biệt phát trực tiếp với lỗi thiếu ffmpeg/ghép tệp."""
+    if any(re.search(r"ffmpeg.*not installed|won't be merged", ln, re.I) for ln in lines):
+        return "Không tìm thấy ffmpeg để ghép hình và tiếng — kiểm tra đường dẫn ffmpeg.exe trong Tuỳ chọn"
+    if started:
+        return "yt-dlp đã tải xong nhưng không tạo được tệp kết quả — thử lại hoặc cập nhật công cụ trong Tuỳ chọn → Công cụ"
+    return "Video đang hoặc sắp phát trực tiếp — chưa hỗ trợ"
+
+
 def temp_dir(item: M.DownloadItem) -> str:
     """Theo mã mục, không theo tên tệp (tên đổi khi biết tiêu đề thật)."""
     return os.path.join(item.save_dir, f".{item.id}.tdytdl")
@@ -168,8 +177,10 @@ class YtdlTask:
         self._job: KillJob | None = None
         self._proc: asyncio.subprocess.Process | None = None
         self._errors: deque[str] = deque(maxlen=40)
+        self._warnings: deque[str] = deque(maxlen=20)
         self._sizes: dict[str, int] = {}       # mã định dạng → kích thước
         self._done: dict[str, int] = {}
+        self._started = False
         self._result = ""
 
     # ------------------------------------------------------------------ điều khiển
@@ -266,7 +277,8 @@ class YtdlTask:
             item.video["need_login"] = login
             raise DownloadError(msg)
         if not self._result or not os.path.isfile(self._result):
-            raise DownloadError("Video đang hoặc sắp phát trực tiếp — chưa hỗ trợ")
+            raise DownloadError(missing_output_error(list(self._warnings) + list(self._errors),
+                                                     self._started or bool(self._result)))
         await self._finish()
 
     async def _run_process(self, args: list[str]) -> int:
@@ -305,6 +317,7 @@ class YtdlTask:
         item = self.item
         tag, _, rest = line.partition(" ")
         if tag == "QTD-P":
+            self._started = True
             data, end = json.JSONDecoder().raw_decode(rest)
             fid = rest[end:].strip()
             self._done[fid] = int(data.get("downloaded_bytes") or 0)
@@ -327,9 +340,12 @@ class YtdlTask:
         else:
             if line.startswith(("ERROR:", "WARNING:")):
                 log.info("yt-dlp: %s", line[:500])
+                if line.startswith("WARNING:"):
+                    self._warnings.append(line)
             self._errors.append(line)
 
     def _on_info(self, info: dict) -> None:
+        self._started = True
         item = self.item
         ids = info.get(_FMT + "format_id")
         for key in ("filesize_approx", "filesize"):        # số chính xác ghi đè số ước lượng

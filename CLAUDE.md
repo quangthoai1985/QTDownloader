@@ -10,13 +10,13 @@
 duyệt qua extension. Viết bằng **Python 3.14 + PySide6 + httpx**. **Mã nguồn mở, giấy phép MIT**; nhận đóng góp từ
 mọi người ([CONTRIBUTING.md](CONTRIBUTING.md)). Thiết kế engine: [docs/THIET_KE.md](docs/THIET_KE.md).
 
-Trạng thái: **v1.2.0 đã phát hành** (2026-12-24, build bằng GitHub Actions): tải video YouTube/Facebook bằng yt-dlp
+Trạng thái: **v1.2.1 đã phát hành** (2026-12-31, sửa lỗi nhận nhầm `ffmpeg.cmd` khi tải video YouTube/Facebook). Bản 1.2.0 (2026-12-24, build bằng GitHub Actions): tải video YouTube/Facebook bằng yt-dlp
 tự cập nhật, bộ tăng tốc tự dò số kết nối. Bản 1.1.0 (2026-10-25) — đổi tên **TDownload → QT Downloader**
 (repo `quangthoai1985/QTDownloader`, trước là `TDownload`), **bộ cài Inno Setup** (gỡ được trong Cài đặt › Ứng dụng),
-**tự cập nhật như QT PDF Pro**. Các bản tới 1.2.0 **chưa ký số** → Windows 11 bật Smart App Control chặn hẳn bộ cài; đang
+**tự cập nhật như QT PDF Pro**. Các bản tới 1.2.1 **chưa ký số** → Windows 11 bật Smart App Control chặn hẳn bộ cài; đang
 chuẩn bị ký số miễn phí qua **SignPath Foundation** (`.signpath/README.md`, `docs/CODE_SIGNING.md`) — chờ người dùng
 nộp đơn và cấu hình. Repo GitHub đã được tạo lại ngày 2026-10-19 với lịch sử sạch (đừng tham chiếu mã commit cũ).
-111 test qua (một số bỏ qua ngoài Windows), extension đã thử trên Edge 155 thật
+112 test qua (một số bỏ qua ngoài Windows), extension đã thử trên Edge 155 thật
 (cả giao thức đăng ký thật), bản PyInstaller `QTDownloader.exe` (~86 MB) đã thử tải end-to-end. **Chưa thử với máy chủ thật trên Internet**
 (Google Drive, Fshare, Mediafire, CDN lớn) — đây là việc ưu tiên số 1.
 
@@ -168,6 +168,7 @@ Tệp đang tải tên `<tên>.tdpart` cạnh tệp đích; xong thì `os.replac
 | Bộ dò tưởng thêm kết nối là vô ích với máy chủ xa | Bắt tay TCP/TLS mất ~1 giây, đo trước khi kết nối mới có dữ liệu | Chỉ đo khi mọi worker có `total > 0` |
 | Tải 1 tệp với 1 kết nối làm tệp sau cũng chỉ mở 1 | Nhớ theo host cả khi chạm trần do người dùng đặt | Chỉ nhớ khi mức chọn thấp hơn trần hoặc > 4 |
 | Hetzner "Server disconnected" | Máy chủ cắt client có User-Agent Chrome | `probe_with_fallback` thử lại bằng `PLAIN_UA` |
+| Tải video báo nhầm "Video đang hoặc sắp phát trực tiếp" sau khi tải 100% | `shutil.which("ffmpeg")` lấy nhầm `ffmpeg.cmd` trong `PATH` trước `ffmpeg.exe`; `yt-dlp --ffmpeg-location` chỉ nhận `.exe` → không ghép, thoát 0 không có tệp đích | `system_ffmpeg()` trên Windows chỉ nhận `.exe` + `ffprobe.exe` và duyệt hết `PATH`; `missing_output_error()` phân biệt thiếu `ffmpeg`/không có tệp với livestream |
 
 Giới hạn **cố hữu** (chấp nhận, không phải bug):
 - Không bắt được link từ ứng dụng ngoài trình duyệt (cần driver mạng ký số — không làm).

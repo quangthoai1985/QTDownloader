@@ -59,13 +59,32 @@ SPECS: dict[str, ToolSpec] = {s.name: s for s in (
 )}
 
 
+def _valid_ffmpeg(exe: str) -> bool:
+    if not exe or not os.path.isfile(exe):
+        return False
+    folder, ext = os.path.dirname(exe), os.path.splitext(exe)[1]
+    if sys.platform == "win32" and ext.lower() != ".exe":
+        return False
+    return os.path.isfile(os.path.join(folder, "ffprobe" + ext))
+
+
 def system_ffmpeg(configured: str = "") -> str:
-    """ffmpeg có sẵn trên máy (phải kèm ffprobe cùng thư mục); "" nếu không có."""
-    for exe in (configured, shutil.which("ffmpeg") or ""):
-        if exe and os.path.isfile(exe):
-            folder, ext = os.path.dirname(exe), os.path.splitext(exe)[1]
-            if os.path.isfile(os.path.join(folder, "ffprobe" + ext)):
-                return exe
+    """ffmpeg có sẵn trên máy dùng được cho yt-dlp (phải kèm ffprobe cùng thư mục); "" nếu không có.
+
+    Trên Windows bỏ qua wrapper .cmd/.bat (yt-dlp --ffmpeg-location chỉ nhận ffmpeg.exe/ffprobe.exe) và duyệt hết
+    PATH để một wrapper đứng trước không che mất ffmpeg.exe thật phía sau.
+    """
+    cfg = configured.strip().strip('"')
+    if _valid_ffmpeg(cfg):
+        return cfg
+    name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = entry.strip().strip('"')
+        if not folder:
+            continue
+        cand = os.path.join(folder, name)
+        if _valid_ffmpeg(cand) and (sys.platform == "win32" or os.access(cand, os.X_OK)):
+            return cand
     return ""
 
 
